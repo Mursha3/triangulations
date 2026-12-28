@@ -1,73 +1,132 @@
-"""python proof_cone.py mu x [seconds]: the finite list of chains.pdf, all decisions in whole numbers.
-x = p/q, every sum is multiplied by q^m.  settled: U(x) L(x) (x-1)/(x-2) <= mu^m.  good: U*(x) L(x) and U(x) L*(x) <= mu^m.
-covered by another chain with m edges: t_k(U) t_j(L) <= t_k(U') t_j(L') for all k, j, t_k(U) = sum u_i x^i (min(i,k)+1).
-Doubles only guess which chain covers which, the guess is then checked."""
-import sys, time
-from fractions import Fraction as Fr
+import sys
+import time
+from fractions import Fraction
 from math import log
+
 import numpy as np
-mu, x = Fr(sys.argv[1]), Fr(sys.argv[2]); lim = float(sys.argv[3]) if len(sys.argv) > 3 else 50; t0 = time.time()
-assert x > 2
-p, q = x.numerator, x.denominator; c = (x-1)/(x-2)
-def conv(a, b):
-    r = [0]*(len(a)+len(b)-1)
+
+
+def convolution(a, b):
+    out = [0] * (len(a) + len(b) - 1)
     for i in range(1, len(a)):
         if a[i]:
-            for j in range(1, len(b)): r[i+j] += a[i]*b[j]
-    return r
-def valley(a, b):                       # D(r,s) = a[r+1] b[s+1] + D(r+1,s) + D(r,s+1) counts what is cut off
-    n, k = len(a)-1, len(b)-1; w = conv(a, b); up = [0]*(k+1)
-    for r in range(n-1, -1, -1):
-        row = [0]*(k+1)
-        for s in range(k-1, -1, -1): row[s] = a[r+1]*b[s+1]+up[s]+row[s+1]; w[r+s+1] += row[s]
-        up = row
-    return w
-def tests(a, X):                        # t_1 .. t_m times q^m
-    m = len(a)-1; y = [a[i]*X[i] for i in range(m+1)]; s = [0]*(m+2)
-    for i in range(m, 0, -1): s[i] = s[i+1]+y[i]
-    t = [2*s[1]]
-    for k in range(2, m+1): t.append(t[-1]+s[k])
+            for j in range(1, len(b)):
+                out[i + j] += a[i] * b[j]
+    return out
+
+
+def valley_sum(a, b):
+    out = convolution(a, b)
+    above = [0] * len(b)
+    for r in range(len(a) - 2, -1, -1):
+        row = [0] * len(b)
+        for s in range(len(b) - 2, -1, -1):
+            row[s] = a[r + 1] * b[s + 1] + above[s] + row[s + 1]
+            out[r + s + 1] += row[s]
+        above = row
+    return out
+
+
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+def rays(a, powers):
+    m = len(a) - 1
+    tail = [0] * (m + 2)
+    for i in range(m, 0, -1):
+        tail[i] = tail[i + 1] + a[i] * powers[i]
+    t = [2 * tail[1]]
+    for k in range(2, m + 1):
+        t.append(t[-1] + tail[k])
     return t
-def logs(t): return np.array([log(v) for v in t])
-def covers(A, B):                       # does A cover B, whole numbers: max_k B_k/A_k * max_j B_j/A_j <= 1
-    def top(b, a):
-        n, d = b[0], a[0]
-        for y, z in zip(b, a):
-            if y*d > n*z: n, d = y, z
-        return n, d
-    (n1, d1), (n2, d2) = top(B[0], A[0]), top(B[1], A[1]); return n1*n2 <= d1*d2
-def star(a, X, m):                      # sum a_i x^i (1 + sum_{j<=i} (x-1)^-j) times q^m
-    z, g, s = 1/(x-1), Fr(1), Fr(0)
-    pw = Fr(1)
-    for i in range(1, m+1):
-        pw *= z; g += pw
-        if a[i]: s += a[i]*X[i]*g
-    return s
-assert valley([0, 1], [0, 1]) == [0, 1, 1]
-K = {1: [([0, 1], [0, 1])]}; last = m = total = 1; tried = 0; worst = 0.
-while m < 2*last:
-    m += 1; X = [p**i*q**(m-i) for i in range(m+1)]; top = mu**m*q**(2*m); new = {}
-    for a in range(max(1, m-last), m//2+1):
-        for ia, A in enumerate(K.get(a, [])):
-            for ib, B in enumerate(K.get(m-a, [])):
-                if a == m-a and ia > ib: continue
+
+
+def largest_ratio(a, b):
+    n, d = a[0], b[0]
+    for x, y in zip(a, b):
+        if x * d > n * y:
+            n, d = x, y
+    return n, d
+
+
+def covers(big, small):
+    n1, d1 = largest_ratio(small[0], big[0])
+    n2, d2 = largest_ratio(small[1], big[1])
+    return n1 * n2 <= d1 * d2
+
+
+def logs(t):
+    return np.array([log(v) for v in t])
+
+
+def is_covered(pair, kept):
+    upper, lower = logs(pair[0]), logs(pair[1])
+    for other, other_upper, other_lower in kept:
+        if (upper - other_upper).max() + (lower - other_lower).max() < 1e-9 and covers(other, pair):
+            return True
+        if (upper - other_lower).max() + (lower - other_upper).max() < 1e-9 and covers(other[::-1], pair):
+            return True
+    return False
+
+
+def at_s(a, powers, x):
+    total, s, term = Fraction(0), Fraction(1), Fraction(1)
+    for i in range(1, len(a)):
+        term /= x - 1
+        s += term
+        total += a[i] * powers[i] * s
+    return total
+
+
+def open_sums(chains, m, last, powers, bound):
+    found = {}
+    tried = 0
+    for size in range(max(1, m - last), m // 2 + 1):
+        for i, a in enumerate(chains.get(size, [])):
+            for j, b in enumerate(chains.get(m - size, [])):
+                if 2 * size == m and i > j:
+                    continue
                 for f in (0, 1):
                     for g in (0, 1):
-                        U, L = valley(A[f], B[g]), conv(A[1-f], B[1-g]); tried += 1
-                        P = sum(u*w for u, w in zip(U, X))*sum(u*w for u, w in zip(L, X))
-                        if P*c > top: new[tuple(U), tuple(L)] = P
-        if time.time()-t0 > lim: print("time is up at %d edges, %d chains so far" % (m, total)); sys.exit()
-    if not new: continue
-    kept = []
-    for (U, L), P in sorted(new.items(), key=lambda z: -z[1]):
-        T = (tests(U, X), tests(L, X)); lu, ll = logs(T[0]), logs(T[1]); done = False
-        for (S, su, sl) in kept:
-            if (lu-su).max()+(ll-sl).max() < 1e-9 and covers(S, T): done = True; break
-            if (lu-sl).max()+(ll-su).max() < 1e-9 and covers(S[::-1], T): done = True; break
-        if done: continue
-        Q = max(star(U, X, m)*sum(u*w for u, w in zip(L, X)), star(L, X, m)*sum(u*w for u, w in zip(U, X)))
-        if Q > top: print("FAILS at %d edges" % m, U, L); sys.exit()
-        worst = max(worst, float(Q/q**(2*m))**(1/m)); kept.append((T, lu, ll)); K.setdefault(m, []).append((list(U), list(L)))
-    last = m; total += len(kept)
-    if "-v" in sys.argv: print(m, len(new), len(kept), flush=True)
-print("PROVED: no chain with m edges has more than %s^m triangulations (x = %s): %d chains in the list, longest %d edges, %d sums tried, largest Q %.4f, %.1f s" % (mu, x, total, last, tried, worst, time.time()-t0))
+                        upper, lower = valley_sum(a[f], b[g]), convolution(a[1 - f], b[1 - g])
+                        value = dot(upper, powers) * dot(lower, powers)
+                        tried += 1
+                        if value > bound:
+                            found[tuple(upper), tuple(lower)] = value
+    return sorted(found, key=found.get, reverse=True), tried
+
+
+def main():
+    mu, x, limit = Fraction(sys.argv[1]), Fraction(sys.argv[2]), float(sys.argv[3])
+    assert x > 2
+    start = time.time()
+    p, q = x.numerator, x.denominator
+    chains = {1: [([0, 1], [0, 1])]}
+    last = m = total = 1
+    sums = 0
+    while m < 2 * last:
+        m += 1
+        powers = [p ** i * q ** (m - i) for i in range(m + 1)]
+        top = mu ** m * q ** (2 * m)
+        found, tried = open_sums(chains, m, last, powers, top * (x - 2) / (x - 1))
+        sums += tried
+        kept = []
+        for upper, lower in found:
+            pair = rays(upper, powers), rays(lower, powers)
+            if is_covered(pair, kept):
+                continue
+            if max(at_s(upper, powers, x) * dot(lower, powers), dot(upper, powers) * at_s(lower, powers, x)) > top:
+                sys.exit("FAILED: a chain with %d edges is not good" % m)
+            kept.append((pair, logs(pair[0]), logs(pair[1])))
+            chains.setdefault(m, []).append((upper, lower))
+        if kept:
+            last = m
+            total += len(kept)
+        if time.time() - start > limit:
+            sys.exit("out of time at %d edges with %d chains" % (m, total))
+    print("PROVED: no chain with m edges has more than %s^m triangulations" % sys.argv[1])
+    print("%d chains, the longest with %d edges, %d sums [%.0f s]" % (total, last, sums, time.time() - start))
+
+
+main()
