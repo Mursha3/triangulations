@@ -1,4 +1,3 @@
-// Real point sets from gen.py: the check must refuse every T below their charge.
 #define main check_main
 #include "check.cpp"
 #undef main

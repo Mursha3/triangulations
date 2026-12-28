@@ -1,13 +1,12 @@
-# random real point sets around p with their charge, computed from the definitions only (exact integers and fractions); used to test split.cpp
 import random, sys
 from fractions import Fraction as Fr
 def det(a,b,c): return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
-def cross(a,b,c,d):   # do the open segments ab and cd cross
+def cross(a,b,c,d):
     return det(a,b,c)*det(a,b,d)<0 and det(c,d,a)*det(c,d,b)<0
-def ntri(Q,memo={}):   # triangulations of a simple polygon (counterclockwise), by definition: diagonals must lie inside
+def ntri(Q,memo={}):
     n=len(Q); key=tuple(Q)
     if key in memo: return memo[key]
-    def inside(i,j):   # is Q[i]Q[j] an inner diagonal
+    def inside(i,j):
         for k in range(n):
             l=(k+1)%n
             if len({i,j,k,l})==4 and cross(Q[i],Q[j],Q[k],Q[l]): return False
@@ -22,19 +21,19 @@ def ntri(Q,memo={}):   # triangulations of a simple polygon (counterclockwise), 
             j=i+l
             if dg[i][j]: c[i][j]=sum(c[i][k]*c[k][j] for k in range(i+1,j) if dg[i][k] and dg[k][j] and det(Q[i],Q[k],Q[j])>0)
     memo[key]=c[0][n-1]; return memo[key]
-def weight(p,Q,b,L):   # 1 + b(6-d) + L(own - other), angles by definition
+def weight(p,Q,b,L):
     n=len(Q); own=oth=0
     for i in range(n):
         a,q,c=Q[i-1],Q[i],Q[(i+1)%n]
         if n==3 or det(p,a,c)<0: own+=1
         elif det(a,q,c)<0: oth+=1
     return 1+b*(6-n)+L*(own-oth)
-def charge(p,R,fl,b,L):   # fl: list of (parent flip or -1, side, point); sum over all subtrees with the root triangle
+def charge(p,R,fl,b,L):
     n=len(fl); kids={}
     for f,(q,s,_) in enumerate(fl): kids[(q,s)]=f
     def poly(S):
         out=[]
-        def edge(q,s,u,v):   # points strictly between u and v
+        def edge(q,s,u,v):
             f=kids.get((q,s))
             if f is None or not S>>f&1: return
             w=fl[f][2]; edge(f,0,u,w); out.append(w); edge(f,1,w,v)
@@ -74,7 +73,7 @@ def new(nf):
             g=fl+[(q,s,rnd())]
             if valid(p,R,g): fl=g
         if len(fl)==nf: return p,R,fl
-def order(R,fl):   # rotate so that the missing first flips are last; then level by level
+def order(R,fl):
     has=[any(f[0]==-1 and f[1]==s for f in fl) for s in range(3)]; na=sum(has)
     r=next(r for r in range(3) if all(has[(r+k)%3] for k in range(na)))
     R2=[R[(r+k)%3] for k in range(3)]; new=[]; mp={}; lev=[(-1,k) for k in range(3)]
@@ -90,7 +89,7 @@ if __name__=="__main__":
     random.seed(int(sys.argv[1])); cnt=int(sys.argv[2]); steps=int(sys.argv[3]); b=Fr(sys.argv[4]); L=Fr(sys.argv[5])
     for _ in range(cnt):
         p,R,fl=new(random.randint(1,9)); c=charge(p,R,fl,b,L)
-        for _ in range(steps):   # climb: move, add or drop a point
+        for _ in range(steps):
             R1,f1=list(R),list(fl); k=random.randint(0,len(fl)+2); d=random.choice((5,40,300)); mv=lambda w:(w[0]+random.randint(-d,d),w[1]+random.randint(-d,d))
             if k<3: R1[k]=mv(R1[k])
             else: f1[k-3]=f1[k-3][:2]+(mv(f1[k-3][2]),)
