@@ -1,12 +1,8 @@
-# Test of the theorem from the definitions, on random small sets: python check.py seconds seed nmax
-#  (1) in every triangulation T: edges that do not cut T >= sum of k(p) over inner points p of degree 3
-#  (2) (3i+h-3) tr(P) >= sum over inner pairs tr(L) tr(R) + sum over inner p of k_p tr(P-p), k_p = 1 for shallow p, else 2
-#  (3) the lines through a shallow point split the rest as claimed
 import sys, random, time
 from itertools import combinations
 def o(a, b, c): return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])
 def hull(P, S): return frozenset(e for e in combinations(sorted(S), 2) if len({o(P[e[0]], P[e[1]], P[z]) > 0 for z in S if z not in e}) < 2)
-def triangulations(P):                                    # all of them, by flips
+def triangulations(P):
     n = len(P); E = list(combinations(range(n), 2)); X = {e: set() for e in E}
     for e, f in combinations(E, 2):
         a, b, c, d = (P[z] for z in e + f)
